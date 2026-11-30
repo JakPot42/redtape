@@ -65,8 +65,33 @@ def _candidates(text: str):
     yield from reversed(spans)
 
 
+def _json_objects(text: str) -> list[str]:
+    """The JSON objects in the text, as written, in order, without those nested in another.
+
+    Only text that decodes counts, so braces in prose (`{SNAP, EITC}`, `\\frac{1}{2}`) and
+    braces inside a JSON string are not objects. `{}` is one, and so is a valid object inside
+    a larger one that does not decode.
+    """
+    decoder = json.JSONDecoder()
+    found = []
+    start = text.find("{")
+    while start != -1:
+        try:
+            _, end = decoder.raw_decode(text, start)
+        except (ValueError, RecursionError):  # ValueError: also an integer too long to decode
+            end = start + 1
+        else:
+            found.append(text[start:end])
+        start = text.find("{", end)
+    return found
+
+
 def parse_answer(text: str) -> ParseResult:
-    """Extract a T1Answer, or say precisely how the output failed."""
+    """Extract a T1Answer, or say precisely how the output failed.
+
+    Text around the answer is ignored, but the answer must be the only JSON object in the
+    output. With two, which one the model meant is not for the parser to choose.
+    """
     if not text or not text.strip():
         return ParseResult(None, ParseFailure.NO_JSON_FOUND, "empty output")
 
@@ -83,13 +108,22 @@ def parse_answer(text: str) -> ParseResult:
             last_detail = f"top-level JSON is {type(payload).__name__}, not an object"
             continue
         try:
-            return ParseResult(T1Answer.model_validate(payload), ParseFailure.NONE)
+            answer = T1Answer.model_validate(payload)
         except ValidationError as exc:
             errs = exc.errors()[:3]
             last_detail = "; ".join(
                 f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in errs
             )
             continue
+        objects = _json_objects(text)
+        if objects != [candidate]:
+            return ParseResult(
+                None,
+                ParseFailure.SCHEMA_INVALID,
+                f"the answer must be the output's only JSON object, not inside another "
+                f"({len(objects)} found)",
+            )
+        return ParseResult(answer, ParseFailure.NONE)
 
     if saw_json:
         return ParseResult(None, ParseFailure.SCHEMA_INVALID, last_detail)
