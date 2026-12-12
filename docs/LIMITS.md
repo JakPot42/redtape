@@ -2895,6 +2895,8 @@ Checked on 2026-10-24: every reply behind the three published runs is a bare JSO
 except one empty reply, already scored as malformed. A run of other models, or with another
 prompt, could differ, and a reply that disowns its own object would be credited.
 
+**Updated 2026-12-11, pull request #4 (Super-Eric, from issue #3).** The answer must now be the only JSON object in the reply. A second JSON object, including the same answer given twice, an empty `{}` or a worked object such as `{"gross_income": 2100}`, makes the reply `schema_invalid`, scored 0, so which of two answers is graded is no longer the parser's choice. Only text that decodes as JSON counts as an object, so braces in prose (`{SNAP, EITC}`, `\frac{1}{2}`) do not. What stays by design: text around a single object is still ignored, so a reply that denies or disowns its only object still scores like the bare object. `tests/test_reply_forms.py` reruns the table from issue #3 (11 reply forms, three parsers, all 1,200 dev tasks). Re-parsing all 5,210 cached replies with the old and new parser gave identical results, so no published figure changes.
+
 ## 54. The published baseline figures predated the gate change of §42
 
 **Status: CORRECTED 2026-10-24. The five baselines and the two pair diagnostics were re-run and
